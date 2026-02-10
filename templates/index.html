@@ -32,15 +32,18 @@
             background-color: #e3f2fd;
             text-align: right;
             margin-left: 20%;
+            white-space: pre-wrap;
         }
         .bot-message {
             background-color: #f1f1f1;
             text-align: left;
             margin-right: 20%;
+            white-space: pre-wrap;
         }
         .feedback-content {
             max-height: 200px;
             overflow-y: auto;
+            white-space: pre-wrap;
         }
         .sidebar {
             position: fixed;
@@ -172,7 +175,7 @@
                                         <button type="submit" class="btn btn-sm btn-danger" onclick="return confirm('Are you sure?')">Delete</button>
                                     </form>
                                 </td>
-                                <td class="feedback-cell">{{ report.feedback|replace('\n', '<br>')|safe }}</td>
+                                <td id="feedback-{{ report.id }}" class="feedback-cell">{{ report.feedback|replace('\n', '<br>')|safe }}</td>
                             </tr>
                             {% endfor %}
                         </tbody>
@@ -242,16 +245,20 @@
             });
             
             // Analyze selected reports
-            $("#analyzeSelectedBtn").click(function() {
+            $("#analyzeSelectedBtn").click(async function() {
                 const selectedReports = $("input[name='selected_reports']:checked");
                 if (selectedReports.length === 0) {
                     alert("Please select at least one report to analyze.");
                     return;
                 }
                 
-                selectedReports.each(function() {
-                    analyzeReport($(this).val());
-                });
+                $("#analyzeSelectedBtn").prop('disabled', true).html('<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Analyzing...');
+
+                for (const report of selectedReports) {
+                    await analyzeReport($(report).val());
+                }
+
+                $("#analyzeSelectedBtn").prop('disabled', false).text('Analyze Selected');
             });
             
             // Delete selected reports
@@ -263,13 +270,28 @@
                 }
                 
                 if (confirm(`Are you sure you want to delete ${selectedReports.length} report(s)?`)) {
+                    const deletePromises = [];
                     selectedReports.each(function() {
                         const reportId = $(this).val();
-                        $.post(`/delete_report/${reportId}`, function() {
-                            location.reload();
-                        });
+                        deletePromises.push($.post(`/delete_report/${reportId}`));
+                    });
+
+                    $("#deleteSelectedBtn").prop('disabled', true).html('<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Deleting...');
+
+                    Promise.all(deletePromises).then(() => {
+                        location.reload();
+                    }).catch(err => {
+                        alert("An error occurred during deletion.");
+                        location.reload();
                     });
                 }
+            });
+
+            // Upload forms loading feedback
+            $('form[action="/upload_brief"], form[action="/upload_reports"]').submit(function() {
+                const btn = $(this).find('button[type="submit"]');
+                btn.prop('disabled', true);
+                btn.html('<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Processing...');
             });
             
             // Chatbot functionality
@@ -367,7 +389,7 @@
                 const feedbackContainer = $(`#feedback-${reportId}`);
                 feedbackContainer.html('<div class="spinner-border spinner-border-sm" role="status"><span class="visually-hidden">Loading...</span></div> Analyzing...');
                 
-                $.ajax({
+                return $.ajax({
                     url: `/analyze_report/${reportId}`,
                     type: 'POST',
                     success: function(response) {

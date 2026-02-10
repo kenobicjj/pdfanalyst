@@ -418,8 +418,7 @@ def upload_reports():
     if file and allowed_file(file.filename, ALLOWED_EXTENSIONS_REPORTS):
         zip_path = os.path.join(UPLOAD_REPORTS_FOLDER, secure_filename(file.filename))
         file.save(zip_path)
-        if os.path.exists(VECTORSTORE_DIR):
-            shutil.rmtree(VECTORSTORE_DIR)
+
         # Extract zip to a temp folder
         temp_extract_dir = os.path.join(UPLOAD_REPORTS_FOLDER, f"tmp_{uuid.uuid4()}")
         os.makedirs(temp_extract_dir, exist_ok=True)
